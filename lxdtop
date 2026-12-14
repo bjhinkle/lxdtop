@@ -14,6 +14,7 @@ and run it.
     lxdtop            run it (? lists the keys: q quits, s sorts, / filters, Enter shows details)
     lxdtop --dump     print one frame as plain text and exit (for testing)
     lxdtop --drawing classic    draw as on the Linux console, in a terminal window too
+    lxdtop --background black   paint a black background, not the terminal's own
     lxdtop --dump --json    print one reading as a JSON document, for scripts
 
 Top to bottom: a status line (LXD version, clock, counts); host panels for
@@ -56,7 +57,7 @@ import types
 import unicodedata
 import urllib.parse
 
-VERSION = "1.10.1 (2026-11-06)"
+VERSION = "1.11.0 (2026-12-14)"
 TIMEZONE = None      # the clock's default (None = the system's); TZ overrides it
 CGROUP_GLOB = "/sys/fs/cgroup/lxc.payload.*"
 CGROUP_PREFIX = "lxc.payload."
@@ -2640,30 +2641,46 @@ def reading_json(mon, interval):
 
 # --- Running it ---------------------------------------------------------------
 
-def curses_attrs():
-    """Turn STYLES into curses attributes (a color pair, plus bold where asked)."""
-    has_color = curses.has_colors()
-    background = curses.COLOR_BLACK
+def curses_attrs(background="terminal"):
+    """Turn STYLES into curses attributes (a color pair, plus bold where asked).
+
+    With background "terminal" every pair keeps the terminal's own background, so a terminal set
+    to a gray or see-through background shows it behind lxdtop. With "black" lxdtop paints black
+    itself, as btop does: color 16 on 256 colors, since many terminal themes make color 0 a dark
+    gray, and color 0 on fewer. Then attrs[None], white on that black, is there for unstyled text
+    and for run() to fill the empty cells with.
+    """
+    has_color, rich = curses.has_colors(), False
+    bg = curses.COLOR_BLACK
     if has_color:
         curses.start_color()
-        try:
-            curses.use_default_colors()
-            background = -1
-        except curses.error:
-            pass
-    rich = has_color and curses.COLORS >= 256
+        rich = curses.COLORS >= 256       # curses sets COLORS when color starts
+        if background == "black":
+            bg = 16 if rich else curses.COLOR_BLACK
+        else:
+            try:
+                curses.use_default_colors()
+                bg = -1
+            except curses.error:
+                pass
     pairs, attrs = {}, {}
+
+    def pair(number):
+        if number not in pairs:
+            pairs[number] = len(pairs) + 1
+            curses.init_pair(pairs[number], number, bg)
+        return curses.color_pair(pairs[number])
+
     for name, (color, bold) in STYLES.items():
         number = COLORS.index(color)
         if rich and name in STYLES_256:
             number, bold = STYLES_256[name]
         attr = (curses.A_BOLD if bold else curses.A_NORMAL) | (curses.A_REVERSE if name in REVERSE else 0)
         if has_color:
-            if number not in pairs:
-                pairs[number] = len(pairs) + 1
-                curses.init_pair(pairs[number], number, background)
-            attr |= curses.color_pair(pairs[number])
+            attr |= pair(number)
         attrs[name] = attr
+    if has_color and background == "black":
+        attrs[None] = pair(COLORS.index("white"))
     return attrs
 
 
@@ -2837,7 +2854,7 @@ def handle_key(key, mon, ui):
     return True
 
 
-def run(screen, mon, ui, max_frames=0, drawing=None):
+def run(screen, mon, ui, max_frames=0, drawing=None, background="terminal"):
     try:
         curses.curs_set(0)
     except curses.error:
@@ -2847,7 +2864,9 @@ def run(screen, mon, ui, max_frames=0, drawing=None):
     except curses.error:
         pass
     screen.timeout(250)               # check the keyboard four times a second
-    attrs = curses_attrs()
+    attrs = curses_attrs(background)
+    if None in attrs:
+        screen.bkgd(" ", attrs[None])     # erase() then fills every empty cell with black, not the terminal's own
     pick_drawing(drawing, getattr(curses, "COLORS", 0))     # curses sets COLORS when color starts
     mon.sample()
     next_sample = time.monotonic() + 0.5   # a quick second reading so rates show at once
@@ -2904,6 +2923,9 @@ needs Linux with cgroup v2 (Ubuntu 22.04 or later), LXD 5 or 6, and Python 3."""
                         help="fine: braille graphs and smooth meters, for terminal windows with 256 colors; "
                              "classic: as on the Linux console. Default: fine where the terminal can show it "
                              "(--dump: classic)")
+    parser.add_argument("--background", choices=("terminal", "black"), default="terminal",
+                        help="terminal: keep the terminal's own background (default); "
+                             "black: paint the screen black, as btop does")
     parser.add_argument("--version", action="version", version=f"lxdtop {VERSION}")
     parser.add_argument("--dump", action="store_true", help="print one frame as text and exit")
     parser.add_argument("--json", action="store_true",
@@ -2953,7 +2975,7 @@ needs Linux with cgroup v2 (Ubuntu 22.04 or later), LXD 5 or 6, and Python 3."""
         print(canvas.text(color=args.color))
         return
     try:
-        curses.wrapper(run, mon, ui, args.frames, args.drawing)
+        curses.wrapper(run, mon, ui, args.frames, args.drawing, args.background)
     except KeyboardInterrupt:
         pass
 

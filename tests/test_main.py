@@ -14,7 +14,7 @@ from tests.support import MiB, FakeHost, FakeLxd, lxd_routes, lxdtop
 
 class FakeScreen:
     def __init__(self, keys, size=(45, 160)):
-        self.keys, self.size, self.refreshes = list(keys), size, 0
+        self.keys, self.size, self.refreshes, self.background = list(keys), size, 0, None
 
     def getmaxyx(self):
         return self.size
@@ -24,6 +24,9 @@ class FakeScreen:
 
     def erase(self):
         pass
+
+    def bkgd(self, ch, attr):
+        self.background = (ch, attr)
 
     def refresh(self):
         self.refreshes += 1
@@ -39,13 +42,13 @@ class FakeScreen:
 
 
 class RunLoopTest(unittest.TestCase):
-    def run_keys(self, keys, interval=2, **kwargs):
+    def run_keys(self, keys, interval=2, attrs=None, **kwargs):
         frames = []
         mon = types.SimpleNamespace(samples=0)
         mon.sample = lambda: setattr(mon, "samples", mon.samples + 1)
         ui = lxdtop.new_ui(interval)
         screen = FakeScreen(keys)
-        with mock.patch.object(lxdtop, "curses_attrs", return_value={}), \
+        with mock.patch.object(lxdtop, "curses_attrs", return_value=attrs or {}), \
                 mock.patch.object(lxdtop, "draw", lambda cv, m, u: frames.append((u.sort, u.interval))):
             lxdtop.run(screen, mon, ui, **kwargs)
         return frames, mon, screen
@@ -78,6 +81,12 @@ class RunLoopTest(unittest.TestCase):
         self.assertEqual(len(frames), 1)
         self.assertEqual(mon.samples, 1)
         self.assertEqual(screen.timeout_ms, 250)
+
+    def test_the_empty_cells_are_painted_only_with_background_black(self):
+        _, _, screen = self.run_keys([])
+        self.assertIsNone(screen.background)                         # the terminal's own background shows
+        _, _, screen = self.run_keys([], attrs={None: 7 << 8}, background="black")
+        self.assertEqual(screen.background, (" ", 7 << 8))
 
     def test_max_frames(self):
         ticks = iter(range(0, 1000, 1))                  # the clock moves a second per look
@@ -133,6 +142,12 @@ class MainTest(unittest.TestCase):
                 lxdtop.main()
         self.assertEqual(stop.exception.code, 0)
         self.assertEqual(out.getvalue(), f"lxdtop {lxdtop.VERSION}\n")
+
+    def test_background_reaches_the_screen(self):
+        for args, expected in (((), "terminal"), (("--background", "black"), "black")):
+            with mock.patch.object(lxdtop.curses, "wrapper") as wrapper:
+                self.main("--no-api", *args)
+            self.assertEqual(wrapper.call_args.args[-1], expected)
 
     def test_dump_prints_one_frame(self):
         lines = self.main("--dump", "--no-api").rstrip("\n").split("\n")
