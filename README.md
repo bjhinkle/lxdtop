@@ -176,6 +176,7 @@ Keys: `?` lists them all. `q` quits, `s` cycles the sort (cpu, mem, disk, net, n
 | `--no-api` | Skip LXD's API: no IPs, VMs, stopped instances or events. Running containers still show by name, from their cgroups |
 | `--ascii` | Plain ASCII drawing characters |
 | `--drawing fine` or `--drawing classic` | Choose the drawing: fine (braille graphs, smooth meters) or classic (as on the Linux console). lxdtop picks one when this isn't given: see [Terminals](#terminals) |
+| `--background black` | Paint a black background, as btop does, instead of showing the terminal's own (default `--background terminal`). See [Terminals](#terminals) |
 | `--dump` | Print one frame as text and exit, for testing (with `--color`, `--size COLSxROWS`, `--samples N`, `--drawing`) |
 | `--dump --json` | Print one reading as a JSON document instead, for scripts and monitoring checks: see [One reading as JSON](#one-reading-as-json) |
 
@@ -258,6 +259,8 @@ lxdtop has two drawings and picks one when it starts. The help screen (`?`) says
 - **Fine** is for a terminal window that can show it: a UTF-8 locale, at least 256 colors, and a `TERM` other than `linux`. The CPU-by-instance graph, the CPU history column and the network graph are drawn in braille dots, two readings to a character, so they cover twice the time in the same width. In the network graph, traffic out fills down from the middle line, as traffic in fills up from it. Meters fill in eighths of a character, and the CPU, memory-used and swap meters shade from green through yellow to red with their level. The ZFS cache and free memory keep their own colors, since a full one is no warning.
 
 `--drawing classic` keeps the classic drawing in a terminal window. `--drawing fine` asks for the fine one where lxdtop wouldn't pick it, for example a terminal whose `TERM` claims fewer colors than it has. `--dump` draws classic unless `--drawing fine` is given, so `lxdtop --dump --drawing fine` and `lxdtop --dump` show the two side by side. `--ascii`, or a locale that isn't UTF-8, draws plain ASCII whichever is asked for. tmux and screen set a `TERM` of their own, so on the console inside them, use `--drawing classic`.
+
+lxdtop draws on the terminal's own background, so a terminal whose background is a dark grey, or see-through, shows that behind it. `--background black` paints the screen black instead, as btop's theme does, so the two look alike side by side. On 256 colors it uses color 16, which is always black, since many terminal themes make color 0 a dark grey. It applies to the live screen only: `--dump --color` sets no background.
 
 ## Status
 

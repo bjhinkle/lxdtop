@@ -386,7 +386,7 @@ class ClassicUnchangedTest(unittest.TestCase):
 class CursesColorsTest(unittest.TestCase):
     """curses_attrs() on a terminal with 8 colors (the Linux console) and with 256."""
 
-    def attrs(self, colors):
+    def attrs(self, colors, background="terminal"):
         pairs = []
         fake = mock.MagicMock(COLORS=colors, A_BOLD=1 << 21, A_NORMAL=0, A_REVERSE=1 << 18, COLOR_BLACK=0,
                               error=lxdtop.curses.error)
@@ -394,7 +394,7 @@ class CursesColorsTest(unittest.TestCase):
         fake.init_pair.side_effect = lambda n, fg, bg: pairs.append((n, fg, bg))
         fake.color_pair.side_effect = lambda n: n << 8
         with mock.patch.object(lxdtop, "curses", fake):
-            return lxdtop.curses_attrs(), pairs
+            return lxdtop.curses_attrs(background), pairs
 
     def test_the_console_gets_no_new_color_pairs(self):
         attrs, pairs = self.attrs(8)
@@ -407,6 +407,22 @@ class CursesColorsTest(unittest.TestCase):
         numbers = {fg for _, fg, _ in pairs}
         self.assertTrue({41, 77, 113, 149, 185, 221, 215, 209, 203, 196} <= numbers)
         self.assertNotEqual(attrs["lv0"], attrs["lv9"])
+
+    def test_by_default_every_pair_keeps_the_terminals_background(self):
+        for colors in (8, 256):
+            attrs, pairs = self.attrs(colors)
+            self.assertEqual({bg for _, _, bg in pairs}, {-1})
+            self.assertNotIn(None, attrs)                          # so run() leaves the empty cells alone
+
+    def test_black_on_256_colors_is_color_16_not_the_themes_color_0(self):
+        attrs, pairs = self.attrs(256, "black")
+        self.assertEqual({bg for _, _, bg in pairs}, {16})
+        self.assertIn((attrs[None] >> 8, 7, 16), pairs)          # white on black, for the empty cells
+
+    def test_black_on_the_console_is_color_0(self):
+        attrs, pairs = self.attrs(8, "black")
+        self.assertEqual({bg for _, _, bg in pairs}, {0})
+        self.assertEqual(len(pairs), len({lxdtop.STYLES[name][0] for name in lxdtop.STYLES}))   # no new pair
 
 
 class DrawingOptionTest(unittest.TestCase):
