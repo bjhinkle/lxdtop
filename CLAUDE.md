@@ -50,7 +50,7 @@ lxdtop is one Python file that shows a live view of an LXD host, using only the 
 - **Bump `VERSION` and add a "What's new in X.Y.Z" entry** to the README, in their own commit: patch for fixes, minor for features.
 - **Read CI before moving on.** It runs the suite on Python 3.10, 3.12 and 3.x, plus shellcheck.
 - **Keep lines to 120 characters.** Comments say why, in plain words.
-- **Branches can't be deleted from a Claude session** (GitHub answers 403). Ask the owner to delete merged ones.
+- **Merged branches:** a cloud Claude session can't delete them (GitHub answers 403), so ask the owner. A local session on the owner's machine pushes with the owner's own credentials and can delete one with `git push origin --delete <branch>`, after checking that the branch's commits are in main.
 
 ## Testing
 
